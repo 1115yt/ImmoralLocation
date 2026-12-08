@@ -31,6 +31,9 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Explore
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SatelliteAlt
@@ -75,6 +79,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,8 +89,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.immoral.location.R
 import com.immoral.location.bridge.ModuleLink
@@ -107,6 +114,7 @@ import com.immoral.location.ui.components.groupItemShape
 import com.immoral.location.ui.sheets.speedLabelRes
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Callbacks of the 设置 page. */
@@ -122,6 +130,9 @@ class SettingsActions(
     val onOpenStatus: () -> Unit,
     val onModuleHelp: () -> Unit,
     val onStartPageChange: (String) -> Unit,
+    val onLoadLogs: suspend () -> List<String> = { emptyList() },
+    val onClearLogs: suspend () -> Unit = {},
+    val onCopyText: (String) -> Unit = {},
 )
 
 /**
@@ -150,6 +161,7 @@ fun SettingsScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     var showAppPicker by remember { mutableStateOf(false) }
+    var showLogs by remember { mutableStateOf(false) }
     var showReset by remember { mutableStateOf(false) }
     var editTile by remember { mutableStateOf(false) }
     val onUpdate = actions.onUpdate
@@ -357,26 +369,70 @@ fun SettingsScreen(
 
             // ---------------------------------------------------------------- 独立模拟
             SectionHeader(stringResource(R.string.settings_independent), modifier = Modifier.padding(top = 16.dp))
-            SwitchGroupRow(
-                title = stringResource(R.string.settings_independent_enable),
-                subtitle = stringResource(R.string.settings_independent_desc),
-                checked = config.independentMode,
-                onCheckedChange = { on -> onUpdate { it.copy(independentMode = on) } },
-                icon = Icons.Filled.Apps,
-                shape = groupItemShape(0, 2),
+            val scopeModeIndex = when {
+                !config.independentMode -> 0
+                config.independentBlacklist -> 2
+                else -> 1
+            }
+            val scopeRows = if (config.independentMode) 2 else 1
+            GroupTile(
+                shape = groupItemShape(0, scopeRows),
                 modifier = Modifier.testTag("e2e.tool.independent"),
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            NavRow(
-                title = stringResource(R.string.settings_pick_apps),
-                subtitle = if (config.independentPackages.isEmpty()) {
-                    stringResource(R.string.settings_apps_none)
-                } else {
-                    stringResource(R.string.settings_apps_selected, config.independentPackages.size)
-                },
-                shape = groupItemShape(1, 2),
-                onClick = { showAppPicker = true },
-            )
+            ) {
+                val scopeLabels = listOf(
+                    R.string.settings_scope_global,
+                    R.string.settings_scope_whitelist,
+                    R.string.settings_scope_blacklist,
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    scopeLabels.forEachIndexed { index, label ->
+                        SegmentedButton(
+                            selected = scopeModeIndex == index,
+                            onClick = {
+                                onUpdate {
+                                    when (index) {
+                                        0 -> it.copy(independentMode = false, independentBlacklist = false)
+                                        1 -> it.copy(independentMode = true, independentBlacklist = false)
+                                        else -> it.copy(independentMode = true, independentBlacklist = true)
+                                    }
+                                }
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index, scopeLabels.size),
+                            label = { Text(stringResource(label)) },
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(
+                        when (scopeModeIndex) {
+                            0 -> R.string.settings_scope_global_desc
+                            1 -> R.string.settings_independent_desc
+                            else -> R.string.settings_scope_blacklist_desc
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (config.independentMode) {
+                Spacer(modifier = Modifier.height(2.dp))
+                NavRow(
+                    title = stringResource(
+                        if (config.independentBlacklist) R.string.settings_pick_apps_exclude else R.string.settings_pick_apps,
+                    ),
+                    subtitle = if (config.independentPackages.isEmpty()) {
+                        stringResource(R.string.settings_apps_none)
+                    } else if (config.independentBlacklist) {
+                        stringResource(R.string.settings_apps_excluded, config.independentPackages.size)
+                    } else {
+                        stringResource(R.string.settings_apps_selected, config.independentPackages.size)
+                    },
+                    icon = Icons.Filled.Apps,
+                    shape = groupItemShape(1, 2),
+                    onClick = { showAppPicker = true },
+                )
+            }
 
             // ---------------------------------------------------------------- 路线
             SectionHeader(stringResource(R.string.tools_tab_route), modifier = Modifier.padding(top = 16.dp))
@@ -467,14 +523,22 @@ fun SettingsScreen(
                 title = stringResource(R.string.settings_version, versionName),
                 subtitle = "ImmoralLocation · LSPosed",
                 leading = { RowIcon(Icons.Filled.Info) },
-                shape = groupItemShape(0, 2),
+                shape = groupItemShape(0, 3),
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            NavRow(
+                title = stringResource(R.string.settings_logs),
+                subtitle = stringResource(R.string.settings_logs_desc),
+                icon = Icons.Filled.Description,
+                shape = groupItemShape(1, 3),
+                onClick = { showLogs = true },
             )
             Spacer(modifier = Modifier.height(2.dp))
             GroupRow(
                 title = stringResource(R.string.settings_reset),
                 subtitle = stringResource(R.string.settings_reset_body),
                 leading = { RowIcon(Icons.Filled.RestartAlt, tint = MaterialTheme.colorScheme.error) },
-                shape = groupItemShape(1, 2),
+                shape = groupItemShape(2, 3),
                 onClick = { showReset = true },
             )
         }
@@ -483,11 +547,22 @@ fun SettingsScreen(
     if (showAppPicker) {
         AppPickerDialog(
             selected = config.independentPackages,
+            isBlacklist = config.independentBlacklist,
             onDismiss = { showAppPicker = false },
             onConfirm = { selection ->
                 onUpdate { it.copy(independentPackages = selection) }
                 showAppPicker = false
             },
+        )
+    }
+
+    if (showLogs) {
+        LogsDialog(
+            link = link,
+            onLoadLogs = actions.onLoadLogs,
+            onClearLogs = actions.onClearLogs,
+            onCopyText = actions.onCopyText,
+            onDismiss = { showLogs = false },
         )
     }
 
@@ -650,6 +725,7 @@ private data class AppEntry(
 @Composable
 fun AppPickerDialog(
     selected: Set<String>,
+    isBlacklist: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
 ) {
@@ -666,7 +742,13 @@ fun AppPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_app_picker_title)) },
+        title = {
+            Text(
+                stringResource(
+                    if (isBlacklist) R.string.settings_app_picker_title_blacklist else R.string.settings_app_picker_title,
+                ),
+            )
+        },
         text = {
             Column(modifier = Modifier.heightIn(max = 480.dp)) {
                 OutlinedTextField(
@@ -831,4 +913,169 @@ private fun loadAllInstalledApps(context: Context): List<AppEntry> {
         }
         .distinctBy { it.packageName }
         .sortedBy { it.label.lowercase() }
+}
+
+private enum class LogFilter { ALL, WARN, HOOK }
+
+@Composable
+private fun LogsDialog(
+    link: ModuleLink,
+    onLoadLogs: suspend () -> List<String>,
+    onClearLogs: suspend () -> Unit,
+    onCopyText: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var logs by remember { mutableStateOf<List<String>?>(null) }
+    var filter by remember { mutableStateOf(LogFilter.ALL) }
+
+    fun reload() {
+        scope.launch {
+            logs = onLoadLogs()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        logs = onLoadLogs()
+    }
+
+    val filtered = remember(logs, filter) {
+        val src = logs.orEmpty()
+        when (filter) {
+            LogFilter.ALL -> src
+            LogFilter.WARN -> src.filter { line ->
+                line.contains(" E ") || line.contains(" W ") || line.contains("MISS") || line.contains("失败")
+            }
+            LogFilter.HOOK -> src.filter { line ->
+                line.contains("Location") || line.contains("deliver") || line.contains("cell") ||
+                    line.contains("wifi") || line.contains("gnss") || line.contains("config applied") ||
+                    line.contains("hook ")
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_logs),
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { reload() }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_logs_refresh))
+                }
+                IconButton(
+                    onClick = {
+                        val text = filtered.joinToString("\n")
+                        if (text.isNotEmpty()) onCopyText(text)
+                    },
+                ) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.settings_logs_copy))
+                }
+                IconButton(
+                    onClick = {
+                        scope.launch {
+                            onClearLogs()
+                            logs = emptyList()
+                        }
+                    },
+                ) {
+                    Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.settings_logs_clear))
+                }
+            }
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (link != ModuleLink.ACTIVE) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_logs_inactive_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = filter == LogFilter.ALL,
+                        onClick = { filter = LogFilter.ALL },
+                        label = { Text("${stringResource(R.string.settings_logs_filter_all)} (${logs?.size ?: 0})") },
+                    )
+                    FilterChip(
+                        selected = filter == LogFilter.WARN,
+                        onClick = { filter = LogFilter.WARN },
+                        label = { Text(stringResource(R.string.settings_logs_filter_warn)) },
+                    )
+                    FilterChip(
+                        selected = filter == LogFilter.HOOK,
+                        onClick = { filter = LogFilter.HOOK },
+                        label = { Text(stringResource(R.string.settings_logs_filter_hook)) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                val current = logs
+                when {
+                    current == null -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                    filtered.isEmpty() -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_logs_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    else -> LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp),
+                        reverseLayout = true,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(filtered.asReversed()) { line ->
+                            val color = when {
+                                line.contains(" E ") -> MaterialTheme.colorScheme.error
+                                line.contains(" W ") -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Text(
+                                text = line,
+                                color = color,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        },
+    )
 }

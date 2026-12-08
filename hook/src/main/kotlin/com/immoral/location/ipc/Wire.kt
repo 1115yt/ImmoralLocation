@@ -77,6 +77,7 @@ data class WireConfig(
      * exactly the behaviour before the field existed.
      */
     val routeTrafficStops: Boolean,
+    val independentBlacklist: Boolean = false,
 ) : Parcelable {
 
     override fun describeContents(): Int = 0
@@ -100,6 +101,7 @@ data class WireConfig(
         dest.writeInt(if (routeRepeat) 1 else 0)
         dest.writeDouble(routeSpeedMps)
         dest.writeInt(if (routeTrafficStops) 1 else 0)
+        dest.writeInt(if (independentBlacklist) 1 else 0)
     }
 
     companion object CREATOR : Parcelable.Creator<WireConfig> {
@@ -122,6 +124,7 @@ data class WireConfig(
             routeRepeat = parcel.readInt() != 0,
             routeSpeedMps = parcel.readDouble(),
             routeTrafficStops = parcel.readInt() != 0,
+            independentBlacklist = parcel.readInt() != 0,
         )
 
         override fun newArray(size: Int): Array<WireConfig?> = arrayOfNulls(size)
@@ -508,6 +511,7 @@ fun SimulationConfig.toWire(): WireConfig = WireConfig(
     routeRepeat = routeRepeat,
     routeSpeedMps = routeSpeedMps,
     routeTrafficStops = routeTrafficStops,
+    independentBlacklist = independentBlacklist,
 )
 
 fun WireConfig.toCore(): SimulationConfig = SimulationConfig(    mode = WireMode.toMode(mode),
@@ -528,6 +532,7 @@ fun WireConfig.toCore(): SimulationConfig = SimulationConfig(    mode = WireMode
     routeRepeat = routeRepeat,
     routeSpeedMps = routeSpeedMps,
     routeTrafficStops = routeTrafficStops,
+    independentBlacklist = independentBlacklist,
 )
 
 fun EngineState.toWire(): WireState = WireState(

@@ -648,6 +648,17 @@ fun RootScreen(app: App, initialSearch: String? = null) {
                                 onOpenStatus = { modal = ModalSheet.STATUS },
                                 onModuleHelp = showModuleHelp,
                                 onStartPageChange = controller::setStartPage,
+                                onLoadLogs = {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        app.bridge.recentLogs()
+                                    }
+                                },
+                                onClearLogs = {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        app.bridge.clearLogs()
+                                    }
+                                },
+                                onCopyText = copyToClipboard,
                             ),
                         )
 
@@ -768,6 +779,7 @@ fun RootScreen(app: App, initialSearch: String? = null) {
     if (modal == ModalSheet.APPS) {
         AppPickerDialog(
             selected = config.independentPackages,
+            isBlacklist = config.independentBlacklist,
             onDismiss = { modal = ModalSheet.NONE },
             onConfirm = { selection ->
                 controller.updateConfig { it.copy(independentPackages = selection) }

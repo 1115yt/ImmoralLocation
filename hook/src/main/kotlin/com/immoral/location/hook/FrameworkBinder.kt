@@ -151,6 +151,16 @@ object FrameworkBinder {
             )
         }
 
+        override fun recentLogs(): List<String> {
+            assertAuthorized()
+            return Log.recentLogs()
+        }
+
+        override fun clearLogs() {
+            if (!authorized()) return
+            Log.clearLogs()
+        }
+
         override fun registerCallback(callback: IImmoralStateCallback?, minIntervalMs: Int) {
             if (!authorized() || callback == null) return
             subscribe(callback, minIntervalMs)

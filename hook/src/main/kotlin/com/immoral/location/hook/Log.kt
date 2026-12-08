@@ -1,6 +1,9 @@
 package com.immoral.location.hook
 
 import de.robv.android.xposed.XposedBridge
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -63,6 +66,31 @@ object Log {
     private val rateStamps = ConcurrentHashMap<String, Long>()
     @Volatile
     private var startMs = -1L
+
+    /** Bounded in-memory ring buffer for the in-app diagnostics viewer (zero disk I/O). */
+    private const val MAX_RING_LINES = 500
+    private const val MAX_LINE_CHARS = 400
+    private val ring = ArrayDeque<String>(MAX_RING_LINES)
+    private val timeFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+
+    private fun recordRing(level: Char, msg: String) {
+        // Keep the ring buffer focused on state changes, errors and hook events rather than 1 Hz ticks.
+        if (msg.startsWith("tick dt=")) return
+        val clipped = if (msg.length > MAX_LINE_CHARS) msg.substring(0, MAX_LINE_CHARS) + "…" else msg
+        val line = synchronized(ring) {
+            val ts = timeFmt.format(Date())
+            val formatted = "$ts $level $clipped"
+            if (ring.size >= MAX_RING_LINES) ring.removeFirst()
+            ring.addLast(formatted)
+            formatted
+        }
+        @Suppress("UNUSED_VARIABLE")
+        val unused = line
+    }
+
+    fun recentLogs(): List<String> = synchronized(ring) { ring.toList() }
+
+    fun clearLogs() = synchronized(ring) { ring.clear() }
 
     /**
      * Reads a system property without linking against the hidden `android.os.SystemProperties`
@@ -138,6 +166,7 @@ object Log {
         if (!detail) return
         safe {
             if (startMs < 0) startMs = System.currentTimeMillis()
+            recordRing('I', msg)
             XposedBridge.log("$TAG $msg")
         }
     }
@@ -161,11 +190,20 @@ object Log {
 
     /** Errors are always emitted: a production install must stay diagnosable. */
     fun e(msg: String, t: Throwable? = null) = safe {
+        val detailMsg = if (t != null) "$msg (${t.javaClass.simpleName}: ${t.message})" else msg
+        recordRing('E', detailMsg)
         XposedBridge.log("$TAG E $msg")
         if (t != null) XposedBridge.log(t)
     }
 
-    fun w(msg: String) = i("W $msg")
+    fun w(msg: String) {
+        if (!detail) return
+        safe {
+            if (startMs < 0) startMs = System.currentTimeMillis()
+            recordRing('W', msg)
+            XposedBridge.log("$TAG W $msg")
+        }
+    }
 
     /** Log only the first time a key is seen — for per-call failure paths. */
     fun once(key: String, msg: String) {

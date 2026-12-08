@@ -153,6 +153,12 @@ data class SimulationConfig(
      *    scheduler only runs for 8..40 m/s (29..144 km/h).
      */
     val routeTrafficStops: Boolean = false,
+    /**
+     * When `true` together with [independentMode], [independentPackages] acts as a **blacklist**
+     * (excluded packages keep real location, all other packages are spoofed).
+     * When `false`, [independentPackages] acts as a **whitelist** (only selected packages are spoofed).
+     */
+    val independentBlacklist: Boolean = false,
 ) {
     /**
      * Speed actually used for movement.

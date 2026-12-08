@@ -364,11 +364,17 @@ fun ToolsPanel(
         )
         ToolSwitchRow(
             icon = Icons.Filled.Apps,
-            title = stringResource(R.string.settings_independent),
+            title = if (config.independentMode && config.independentBlacklist) {
+                stringResource(R.string.settings_scope_blacklist)
+            } else {
+                stringResource(R.string.settings_independent)
+            },
             checked = config.independentMode,
             tag = "e2e.tool.independent",
             subtitle = if (config.independentPackages.isEmpty()) {
                 null
+            } else if (config.independentBlacklist) {
+                stringResource(R.string.settings_apps_excluded, config.independentPackages.size)
             } else {
                 stringResource(R.string.settings_apps_selected, config.independentPackages.size)
             },
@@ -397,9 +403,13 @@ fun ToolsPanel(
         if (config.independentMode) {
             ShortcutRow(
                 icon = Icons.Filled.Apps,
-                title = stringResource(R.string.settings_pick_apps),
+                title = stringResource(
+                    if (config.independentBlacklist) R.string.settings_pick_apps_exclude else R.string.settings_pick_apps,
+                ),
                 subtitle = if (config.independentPackages.isEmpty()) {
                     stringResource(R.string.settings_apps_none)
+                } else if (config.independentBlacklist) {
+                    stringResource(R.string.settings_apps_excluded, config.independentPackages.size)
                 } else {
                     stringResource(R.string.settings_apps_selected, config.independentPackages.size)
                 },

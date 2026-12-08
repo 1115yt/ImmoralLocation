@@ -102,11 +102,17 @@ object Scope {
 
     // ------------------------------------------------------------ policy
 
+    data class ScopePolicy(
+        val independent: Boolean,
+        val blacklist: Boolean,
+        val packages: Set<String>,
+    )
+
     /** Config used for independent mode. The engine is the only source of truth. */
-    private fun policy(): Pair<Boolean, Set<String>> {
+    private fun policy(): ScopePolicy {
         EngineRuntime.policyOrNull()?.let { return it }
         // No engine in this process (should not happen for framework hooks): spoof everything.
-        return false to emptySet()
+        return ScopePolicy(independent = false, blacklist = false, packages = emptySet())
     }
 
     /**
@@ -118,12 +124,13 @@ object Scope {
     fun isSpoofedPackage(packageName: String?): Boolean {
         if (packageName == null || packageName == "android" || packageName == "com.android.phone") return true
         if (ModuleInfo.isModulePackage(packageName)) return true
-        val (independent, allowed) = policy()
-        if (!independent) return true
-        if (allowed.isEmpty()) return false
-        if (allowed.contains(packageName)) return true
-        // allow sub-packages explicitly listed, and process names
-        return allowed.any { packageName == it || packageName.startsWith("$it:") }
+        val policy = policy()
+        if (!policy.independent) return true
+        val listed = policy.packages.isNotEmpty() && (
+            policy.packages.contains(packageName) ||
+                policy.packages.any { packageName == it || packageName.startsWith("$it:") }
+            )
+        return if (policy.blacklist) !listed else listed
     }
 
     fun isSpoofedUid(uid: Int): Boolean {

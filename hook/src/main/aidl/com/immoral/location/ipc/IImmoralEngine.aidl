@@ -103,4 +103,10 @@ interface IImmoralEngine {
      * this method, that decides whether such a client is allowed to talk to this build at all.
      */
     WireRealFix realFix();
+
+    /** Recent framework hook diagnostic log lines (bounded in-memory ring buffer). */
+    List<String> recentLogs();
+
+    /** Clears the framework hook diagnostic log ring buffer. */
+    oneway void clearLogs();
 }

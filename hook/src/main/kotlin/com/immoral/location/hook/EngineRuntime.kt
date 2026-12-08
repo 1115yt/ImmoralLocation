@@ -314,6 +314,7 @@ object EngineRuntime {
         config = engine.config
         Log.i(
             "config applied: independent=${config.independentMode} " +
+                "blacklist=${config.independentBlacklist} " +
                 "packages=${config.independentPackages.size} interval=${config.updateIntervalMs} " +
                 "cell=${config.cellSimulation} wifi=${config.wifiSimulation} " +
                 "gpsSignal=${config.gpsSignalSimulation} steps=${config.stepSimulation} " +
@@ -787,9 +788,13 @@ object EngineRuntime {
     }
 
     /** Independent-mode policy, or `null` when the engine does not live in this process. */
-    fun policyOrNull(): Pair<Boolean, Set<String>>? {
+    fun policyOrNull(): Scope.ScopePolicy? {
         if (!enginePresent) return null
         val cfg = config
-        return cfg.independentMode to cfg.independentPackages
+        return Scope.ScopePolicy(
+            independent = cfg.independentMode,
+            blacklist = cfg.independentBlacklist,
+            packages = cfg.independentPackages,
+        )
     }
 }

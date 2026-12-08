@@ -24,6 +24,9 @@ import com.immoral.location.ipc.WireRealFix
 import com.immoral.location.ipc.WireState
 import com.immoral.location.ipc.toCore
 import com.immoral.location.ipc.toWire
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -93,6 +96,18 @@ class BridgeClient(context: Context) {
 
     /** Highest state sequence adopted so far; older pushes are dropped. */
     private val lastSeq = AtomicLong(0L)
+
+    /** Lightweight app-side bridge event buffer (shown alongside hook logs). */
+    private val appLogs = ArrayDeque<String>(MAX_APP_LOGS)
+    private val logTimeFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+
+    private fun recordAppLog(level: Char, message: String) {
+        synchronized(appLogs) {
+            val line = "${logTimeFmt.format(Date())} $level [App] $message"
+            if (appLogs.size >= MAX_APP_LOGS) appLogs.removeFirst()
+            appLogs.addLast(line)
+        }
+    }
 
     private class PendingCall(val label: String, val atMs: Long)
 
@@ -228,6 +243,7 @@ class BridgeClient(context: Context) {
         }
         if (version != IPC_API_VERSION) {
             Log.w(TAG, "engine apiVersion=$version expected=$IPC_API_VERSION")
+            recordAppLog('W', "协议版本不匹配 (framework=$version, app=$IPC_API_VERSION)，请重启设备")
             _lastError.value = "模块版本不匹配，请重启设备"
             _link.value = ModuleLink.INACTIVE
             return
@@ -256,12 +272,16 @@ class BridgeClient(context: Context) {
         pullSnapshot()
         _link.value = ModuleLink.ACTIVE
         _lastError.value = null
+        recordAppLog('I', "引擎已连接 (api=$version, engine=$CORE_ENGINE_VERSION)")
         Log.d(TAG, "engine attached (api=$version, version=$CORE_ENGINE_VERSION)")
     }
 
     /** Drops the current engine and lets the link loop start a new handshake. */
     private fun dropLink(reason: String?) {
-        if (reason != null) _lastError.value = reason
+        if (reason != null) {
+            _lastError.value = reason
+            recordAppLog('W', "连接断开: $reason")
+        }
         val binder = engineBinder
         engine = null
         engineBinder = null
@@ -339,6 +359,7 @@ class BridgeClient(context: Context) {
             }
             val detail = message?.takeIf { it.isNotBlank() } ?: RESULT_TEXT[code] ?: "未知错误"
             _lastError.value = detail
+            recordAppLog('E', "${call.label} 失败: $detail")
             _commandFailures.tryEmit("${call.label} 失败：$detail")
         }
 
@@ -515,8 +536,36 @@ class BridgeClient(context: Context) {
         iface.resetSteps(steps, id)
     }
 
+    /**
+     * Fetches framework hook logs merged with app-side bridge events.
+     * Call off the main thread.
+     */
+    fun recentLogs(): List<String> {
+        val local = synchronized(appLogs) { appLogs.toList() }
+        val iface = engine ?: return local
+        val remote = try {
+            iface.recentLogs() ?: emptyList()
+        } catch (t: Throwable) {
+            recordAppLog('W', "拉取框架日志失败: ${describe(t)}")
+            emptyList()
+        }
+        return (remote + local).sorted()
+    }
+
+    /** Clears both the framework hook ring buffer and the app-side event buffer. */
+    fun clearLogs() {
+        synchronized(appLogs) { appLogs.clear() }
+        val iface = engine ?: return
+        try {
+            iface.clearLogs()
+        } catch (t: Throwable) {
+            recordAppLog('W', "清空框架日志失败: ${describe(t)}")
+        }
+    }
+
     companion object {
         private const val TAG = "ImmoralBridge"
+        private const val MAX_APP_LOGS = 100
 
         /** Liveness probe period. */
         const val PROBE_INTERVAL_MS: Long = 5_000L
