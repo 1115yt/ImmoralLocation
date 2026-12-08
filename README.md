@@ -29,6 +29,12 @@
    - 在 `TelephonyHooks` 中新增对 Android 10+ 异步基站刷新接口 `requestCellInfoUpdate*`（`ICellInfoCallback#onCellInfo`）的拦截，兼容通过异步回调读取基站的应用。
 4. **应用内实时预览模拟基站与 Wi-Fi 列表**
    - 在状态面板及 **设置 → 模拟项目 → 查看模拟的基站与 Wi-Fi** 中新增可切换的详细列表，实时展示当前坐标合成的**主/邻小区（`MCC-MNC / TAC / ECI / PCI / dBm`）**与**虚拟 Wi-Fi 热点（`SSID / BSSID / 频段 / dBm`）**。
+5. **黑名单（排除模式）三段式范围切换**
+   - 在 **设置 → 独立模拟** 中支持 **全局模拟 / 白名单 / 黑名单** 三种模式一键切换；黑名单模式下仅勾选的应用（如银行、导航、本地生活）保持真实位置，其余应用全部自动模拟，日常增删名单实时生效无需重启。
+6. **内置运行日志查看器**
+   - Hook 层新增限容内存环形缓冲区（最多保留最近 500 条关键事件、自动过滤 1 Hz 心跳、不写磁盘），通过 Binder 拉取并在 **设置 → 关于 → 运行日志** 中查看，支持按 **全部 / 警告与错误 / 定位与拦截** 筛选、刷新、一键复制和清空。
+7. **独立模式传输层包名传递修复**
+   - 修复 `LocationListenerTransport#deliverOnLocationChanged` 无法解析包名导致独立模式下模拟定位被丢弃的问题。
 
 ---
 
@@ -36,7 +42,7 @@
 
 - **系统框架级运行**：定位引擎常驻 `system_server`，划掉 App 卡片或后台回收也不会中断已启动的静态模拟。
 - **多源环境同步模拟**：支持 GNSS 经纬度与抖动、24 颗卫星信号与 NMEA、基站小区、周围 Wi-Fi 列表及步数传感器的同步合成，`isMock = false`。
-- **独立模拟（白名单隔离）**：在 `system_server` 内按调用方 UID 精细过滤，仅对白名单应用生效，其余应用（如导航、银行、本地生活）保持真实定位。
+- **独立模拟（白名单 / 黑名单隔离）**：在 `system_server` 内按调用方 UID 精细过滤，支持仅模拟白名单应用或排除黑名单应用（如导航、银行、本地生活），其余应用按策略保持真实或模拟定位。
 - **灵活操控**：支持地图选点、自定义经纬度、收藏地点、悬浮摇杆、多档速度、路线巡航与 GPX 导入导出。
 
 ---
@@ -72,20 +78,24 @@
 
 <table align="center">
   <tr>
+    <td align="center"><img src="assets/09-status-cells.png" width="340" alt="状态面板与模拟基站预览"></td>
+    <td align="center"><img src="assets/10-scope-blacklist.png" width="340" alt="独立模拟黑名单模式"></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/11-logs.jpg" width="340" alt="内置运行日志"></td>
     <td align="center"><img src="assets/02-quick.png" width="340" alt="快捷启动"></td>
+  </tr>
+  <tr>
     <td align="center"><img src="assets/03-search.png" width="340" alt="搜索"></td>
-  </tr>
-  <tr>
     <td align="center"><img src="assets/04-joystick.png" width="340" alt="摇杆"></td>
+  </tr>
+  <tr>
     <td align="center"><img src="assets/05-route.png" width="340" alt="路线规划"></td>
-  </tr>
-  <tr>
     <td align="center"><img src="assets/06-place.png" width="340" alt="落针卡片"></td>
-    <td align="center"><img src="assets/07-settings.png" width="340" alt="设置"></td>
   </tr>
   <tr>
+    <td align="center"><img src="assets/07-settings.png" width="340" alt="设置"></td>
     <td align="center"><img src="assets/08-dark.png" width="340" alt="深色模式"></td>
-    <td align="center"><img src="assets/01-main.png" width="340" alt="地图主界面"></td>
   </tr>
 </table>
 
