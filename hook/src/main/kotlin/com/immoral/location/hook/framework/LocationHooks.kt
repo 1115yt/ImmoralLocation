@@ -1495,6 +1495,29 @@ object LocationHooks {
         }
     }
 
+    private fun propagateIdentityToTransport(registration: Any?, packageName: String?) {
+        if (registration == null || packageName == null) return
+        try {
+            var cur: Class<*>? = registration.javaClass
+            while (cur != null && cur != Any::class.java) {
+                for (f in cur.declaredFields) {
+                    val name = f.name
+                    val typeName = f.type.name
+                    if (name == "mListener" || name == "mTransport" || name == "mCallback" ||
+                        typeName.contains("Transport") || typeName.contains("ILocationListener")
+                    ) {
+                        val v = Refl.get(registration, f)
+                        if (v != null && v !== registration) {
+                            rememberIdentity(v, packageName)
+                        }
+                    }
+                }
+                cur = cur.superclass
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun deliveryHook(): XC_MethodHook = object : XC_MethodHook() {
         override fun beforeHookedMethod(param: MethodHookParam) {
             try {
@@ -1502,6 +1525,9 @@ object LocationHooks {
                 val carrier = param.args.firstOrNull { it != null } ?: return
                 rememberReal(carrier)
                 val packageName = packageOf(param.thisObject)
+                if (packageName != null) {
+                    propagateIdentityToTransport(param.thisObject, packageName)
+                }
                 // Diagnostic: proves whether a given provider's delivery actually passes through this
                 // hook. Framework-only builds depend on it, so "no line for provider X" is the
                 // signal that X reaches the app through another seam.
