@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +26,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -174,20 +179,113 @@ fun StatusSheetContent(
 
         if (counts.cells > 0 || counts.accessPoints > 0) {
             Spacer(modifier = Modifier.height(8.dp))
+            var detailTab by remember { mutableStateOf(if (counts.cells > 0) 1 else 2) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (counts.cells > 0) {
-                    StatTile(
-                        label = stringResource(R.string.settings_cell),
-                        value = stringResource(R.string.status_cells, counts.cells),
+                    FilterChip(
+                        selected = detailTab == 1,
+                        onClick = { detailTab = if (detailTab == 1) 0 else 1 },
+                        label = {
+                            Text(
+                                "${stringResource(R.string.settings_cell)} (${counts.cells})",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }
                 if (counts.accessPoints > 0) {
-                    StatTile(
-                        label = stringResource(R.string.settings_wifi),
-                        value = stringResource(R.string.status_wifi, counts.accessPoints),
+                    FilterChip(
+                        selected = detailTab == 2,
+                        onClick = { detailTab = if (detailTab == 2) 0 else 2 },
+                        label = {
+                            Text(
+                                "${stringResource(R.string.settings_wifi)} (${counts.accessPoints})",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        },
                         modifier = Modifier.weight(1f),
                     )
+                }
+            }
+            if (detailTab == 1 && counts.cellList.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        counts.cellList.forEachIndexed { idx, cell ->
+                            if (idx > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 6.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = (if (cell.registered) "主小区" else "邻小区") +
+                                        " · ${cell.type} · ${cell.mcc}-${cell.mnc}",
+                                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                                    fontWeight = if (cell.registered) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (cell.registered) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "${cell.dbm} dBm",
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = "TAC: ${cell.lac}   ECI: ${cell.cid}   PCI: ${cell.pci}",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            } else if (detailTab == 2 && counts.apList.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        counts.apList.forEachIndexed { idx, ap ->
+                            if (idx > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 6.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                )
+                            }
+                            val band = if (ap.frequencyMhz >= 5000) "5G" else "2.4G"
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = ap.ssid.ifBlank { "<隐藏 SSID>" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "$band · ${ap.level} dBm",
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = "BSSID: ${ap.bssid}   ${ap.frequencyMhz} MHz",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }

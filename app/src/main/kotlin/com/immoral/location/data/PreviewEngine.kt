@@ -2,14 +2,18 @@ package com.immoral.location.data
 
 import com.immoral.location.core.engine.SimulationEngine
 import com.immoral.location.core.model.GeoPoint
+import com.immoral.location.core.model.SimulatedAp
+import com.immoral.location.core.model.SimulatedCell
 import com.immoral.location.core.model.SimulationConfig
 
-/** Counts of synthesized environment data, shown in the status panel. */
+/** Counts and detail lists of synthesized environment data, shown in the status panel. */
 data class PreviewCounts(
     val satellites: Int = 0,
     val satellitesUsed: Int = 0,
     val cells: Int = 0,
     val accessPoints: Int = 0,
+    val cellList: List<SimulatedCell> = emptyList(),
+    val apList: List<SimulatedAp> = emptyList(),
 )
 
 /**
@@ -37,6 +41,8 @@ class PreviewEngine {
                 satellitesUsed = if (config.gpsSignalSimulation) satellites.count { it.usedInFix } else 0,
                 cells = cells.size,
                 accessPoints = aps.size,
+                cellList = cells,
+                apList = aps,
             )
         } catch (t: Throwable) {
             PreviewCounts()

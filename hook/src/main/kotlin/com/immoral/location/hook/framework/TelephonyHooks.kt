@@ -152,6 +152,48 @@ object TelephonyHooks {
                 missed++
             }
         }
+
+        // Also hook async requestCellInfoUpdate* methods (Android 10+ callback-based cell queries, e.g. Cellular-Z).
+        val asyncMethods = Refl.methodsWhere(cls) { m ->
+            m.name.lowercase().startsWith("requestcellinfoupdate") &&
+                m.parameterTypes.any { it.name.contains("ICellInfoCallback") || it.simpleName.contains("CellInfoCallback") }
+        }
+        for (m in asyncMethods) {
+            val ok = Refl.hook(m, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val methodName = (param.method as? java.lang.reflect.Method)?.name ?: m.name
+                    try {
+                        val caller = Scope.callingUid()
+                        if (caller == android.os.Process.myUid()) return
+                        if (!Scope.isCallerSpoofed()) return
+                        val source = cellsFromEngine(caller, methodName) ?: return
+                        val (cells, simulated) = source
+                        if (!simulated || cells.isEmpty()) return
+                        val infos = Fakes.cellInfos(cells)
+                        if (infos.isEmpty()) return
+                        val cb = param.args?.firstOrNull { arg ->
+                            arg != null && arg.javaClass.methods.any { it.name == "onCellInfo" && it.parameterTypes.size == 1 }
+                        } ?: return
+                        val onCellInfo = cb.javaClass.methods.firstOrNull {
+                            it.name == "onCellInfo" && it.parameterTypes.size == 1
+                        } ?: return
+                        onCellInfo.invoke(cb, infos)
+                        param.result = null
+                        Log.rate(
+                            "cell.async.replaced",
+                            20_000L,
+                            "$className#$methodName -> ${infos.size} synthetic cells (async callback) serving=" + servingLabel(cells),
+                        )
+                    } catch (t: Throwable) {
+                        Log.rate("cell.async.err", 15_000L, "async cell replace failed on #$methodName: ${t.javaClass.simpleName}")
+                    }
+                }
+            }, className.substringAfterLast('.') + "#" + m.name)
+            if (ok) {
+                resolved++
+                Log.hook(true, "$className#${m.name} (async)")
+            }
+        }
     }
 
     /**

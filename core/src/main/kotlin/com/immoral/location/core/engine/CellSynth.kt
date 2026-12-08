@@ -184,6 +184,20 @@ internal object CellSynth {
         Operator(MCC_CHINA, "11", "China Telecom", tacFrom = 48_000, tacTo = 55_999),
     )
 
+    /** Taiwan operators (MCC 466). */
+    private val TW_OPERATORS = listOf(
+        Operator("466", "92", "Chunghwa Telecom", 1_000, 32_767),
+        Operator("466", "97", "Taiwan Mobile", 1_000, 32_767),
+        Operator("466", "01", "FarEasTone", 1_000, 32_767),
+    )
+
+    /** Hong Kong operators (MCC 454). */
+    private val HK_OPERATORS = listOf(
+        Operator("454", "00", "CSL", 1_000, 32_767),
+        Operator("454", "06", "SmarTone", 1_000, 32_767),
+        Operator("454", "12", "CMHK", 1_000, 32_767),
+    )
+
     /** A small table of real foreign pairs, so a position outside China is still plausible. */
     private val US_OPERATORS = listOf(
         Operator("310", "260", "T-Mobile US", 1_000, 32_767),
@@ -219,7 +233,7 @@ internal object CellSynth {
      * pair comes out is a real, assigned one instead of hard-coding the list twice.
      */
     internal val OPERATORS: List<Operator> =
-        CHINA_OPERATORS + US_OPERATORS + UK_OPERATORS + DE_OPERATORS + JP_OPERATORS + AU_OPERATORS
+        CHINA_OPERATORS + TW_OPERATORS + HK_OPERATORS + US_OPERATORS + UK_OPERATORS + DE_OPERATORS + JP_OPERATORS + AU_OPERATORS
 
     /** `true` when `(mcc, mnc)` is one of the real pairs above. */
     internal fun isKnownPlmn(mcc: String, mnc: String): Boolean =
@@ -306,8 +320,12 @@ internal object CellSynth {
         return candidates[(hash(grid, SALT_OPERATOR) % candidates.size.toLong()).toInt()]
     }
 
-    /** Real PLMNs the synthesiser may use around [position]: China first, else a foreign table. */
+    /** Real PLMNs the synthesiser may use around [position]: specific regions first, else a foreign table. */
     private fun operatorsNear(position: GeoPoint): List<Operator> = when {
+        // Taiwan (must be checked before Mainland China because its bbox falls inside 18..54, 73..135).
+        position.lat in 21.8..25.5 && position.lon in 119.3..122.2 -> TW_OPERATORS
+        // Hong Kong & Macau
+        position.lat in 22.1..22.6 && position.lon in 113.5..114.5 -> HK_OPERATORS
         // Mainland China, deliberately generous so the edges of the country are covered.
         position.lat in 18.0..54.0 && position.lon in 73.0..135.0 -> CHINA_OPERATORS
         position.lat in 24.0..50.0 && position.lon in -125.0..-66.0 -> US_OPERATORS

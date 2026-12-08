@@ -252,7 +252,7 @@ fun SettingsScreen(
 
             // ---------------------------------------------------------------- 模拟项目
             SectionHeader(stringResource(R.string.tools_section_simulation), modifier = Modifier.padding(top = 16.dp))
-            val simRows = if (config.stepSimulation) 5 else 4
+            val simRows = if (config.stepSimulation) 6 else 5
             SwitchGroupRow(
                 title = stringResource(R.string.settings_gps_signal),
                 subtitle = stringResource(R.string.shell_gps_signal_desc),
@@ -283,18 +283,26 @@ fun SettingsScreen(
                 modifier = Modifier.testTag("e2e.tool.wifi"),
             )
             Spacer(modifier = Modifier.height(2.dp))
+            NavRow(
+                title = "查看模拟的基站与 Wi-Fi",
+                subtitle = "实时预览当前位置生成的基站（MCC/MNC/TAC/ECI）与 Wi-Fi 列表",
+                icon = Icons.Filled.Info,
+                shape = groupItemShape(3, simRows),
+                onClick = actions.onOpenStatus,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
             SwitchGroupRow(
                 title = stringResource(R.string.settings_step),
                 subtitle = stringResource(R.string.shell_step_desc),
                 checked = config.stepSimulation,
                 onCheckedChange = { on -> onUpdate { it.copy(stepSimulation = on) } },
                 icon = Icons.Filled.DirectionsWalk,
-                shape = groupItemShape(3, simRows),
+                shape = groupItemShape(4, simRows),
                 modifier = Modifier.testTag("e2e.tool.steps"),
             )
             if (config.stepSimulation) {
                 Spacer(modifier = Modifier.height(2.dp))
-                GroupTile(shape = groupItemShape(4, simRows)) {
+                GroupTile(shape = groupItemShape(5, simRows)) {
                     LabeledSlider(
                         title = stringResource(R.string.settings_step_cadence),
                         valueText = { stringResource(R.string.settings_step_cadence_value, it.roundToInt()) },
